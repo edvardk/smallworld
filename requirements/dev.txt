@@ -507,9 +507,9 @@ markupsafe==3.0.4 \
     --hash=sha256:fd9f8797427910198f95bced71ddfed61130d7e349213bfb8466c9c99e2c46a8 \
     --hash=sha256:fdb4ca07ab75ffadab4a8b135ad59cdbb3156b99310f3d565370da74a15d6bd3
     # via jinja2
-mcstatus==14.2.0 \
-    --hash=sha256:6099f9d6ae5c68eb5230cd3063b0888ea1ba4e9ae17189bf4c0f919c1ff673d1 \
-    --hash=sha256:ab1a3145dc6b22b8051ea087a87e5b26cf91abfb8e1808539a2526bbfaaa0167
+mcstatus==15.0.0 \
+    --hash=sha256:04187ca016f50c94232b1ce45f20dcdf2bf64cd6768413bb28c975ae1c1103c2 \
+    --hash=sha256:e9e862781f8291f3b715c339c396bc7e6b236f1da948680a90cf237f3d0f1170
     # via -r deploy.in
 mdit-py-plugins==0.6.1 \
     --hash=sha256:214c82fb2ac524472ab6a5bcab1de80f73b50443e187f401bfd77efbc7c6481d \
