@@ -6,6 +6,13 @@ release by its commit SHA. A breaking `server.yml` schema change needs a major v
 
 ## [Unreleased]
 
+### Changed
+
+- **The product repo's CI no longer runs on a timer.** `ci.yml` and `e2e-mock.yml` dropped their nightly runs and
+  the monthly benches: an idle repository runs nothing. Pull requests, releases and `workflow_dispatch` are
+  unchanged (dispatch `e2e-mock` with `bench: true` for the benches). Dependabot's grouped updates come quarterly
+  instead of monthly. [docs/ci.md](docs/ci.md).
+
 ## [1.5.4] - 2026-11-24
 
 ### Fixed

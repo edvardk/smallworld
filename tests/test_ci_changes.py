@@ -214,12 +214,9 @@ def test_required_checks_always_report() -> None:
 
 def test_e2e_triggers_and_benches() -> None:
     wf = load("e2e-mock.yml")
-    assert set(wf["on"]) == {"pull_request", "schedule", "workflow_dispatch"}  # not on every push
+    # not on every push, never on a schedule (an idle repository runs nothing; the benches only on dispatch)
+    assert set(wf["on"]) == {"pull_request", "workflow_dispatch"}
     assert wf["on"]["pull_request"] == {"branches": ["main"]}
-    crons = [c["cron"] for c in wf["on"]["schedule"]]
-    text = (WORKFLOWS / "e2e-mock.yml").read_text()
-    assert crons[0].endswith(" * * *") and crons[1].endswith(" 1 * *")  # nightly e2e, monthly benches
-    assert text.count(f"'{crons[1]}'") == 1 and text.count(f'"{crons[1]}"') == 2  # its window, its decision
     benches = [n for n in wf["jobs"] if n.startswith("bench")]
     assert set(benches) == {"bench", "bench-gc", "bench-brand", "bench-profile", "bench-view"}
     for name in benches:
@@ -228,10 +225,9 @@ def test_e2e_triggers_and_benches() -> None:
             and wf["jobs"][name]["if"] == "needs.changes.outputs.bench == 'true'"
         )
     decide = next(s for s in wf["jobs"]["changes"]["steps"] if s.get("id") == "decide")
-    # every pull request runs e2e (its heavy half when it touches what that exercises) and never benches; the
-    # nightly run is the whole e2e
+    # every pull request runs e2e (its heavy half when it touches what that exercises) and never benches
     assert 'else e2e=true; full="$CHG_FULL"; fi ;;' in decide["run"]  # v1.5: unless a version bump alone
-    assert "else e2e=true; full=true; fi ;;" in decide["run"]
+    assert "schedule" not in decide["run"]
     assert decide["run"].startswith("bench=false\n")
     # the self-hosted runner only for trusted code: never a fork's pull request (H1)
     trusted = (
@@ -307,10 +303,10 @@ def test_update_lock_dispatches_the_full_e2e() -> None:
     assert inputs["scope"]["default"] == "full" and inputs["bench"]["default"] is False
 
 
-def test_dependabot_batches_monthly() -> None:
+def test_dependabot_batches_quarterly() -> None:
     cfg = yaml.safe_load((REPO / ".github/dependabot.yml").read_text())
     for update in cfg["updates"]:
-        assert update["schedule"]["interval"] == "monthly"
+        assert update["schedule"]["interval"] == "quarterly"
         (group,) = update["groups"].values()
         assert group["patterns"] == ["*"] and group["update-types"] == ["minor", "patch"]
 
@@ -330,14 +326,13 @@ def test_a_scheduled_run_looks_at_its_window() -> None:
     )
 
 
-def test_ci_runs_nightly_and_the_controller_matrix() -> None:
-    """The public product repo is thorough (no minutes): ci.yml nightly with everything, the controller on Linux,
-    macOS and Windows x every supported Python, on pull requests too."""
+def test_ci_never_runs_on_a_schedule_and_the_controller_matrix() -> None:
+    """No scheduled runs (an idle repository runs nothing); the controller on Linux, macOS and Windows x every
+    supported Python on pull requests that touch code, and everything on dispatches and releases."""
     ci = load("ci.yml")
-    (cron,) = [c["cron"] for c in ci["on"]["schedule"]]
-    assert cron.endswith(" * * *")
+    assert "schedule" not in ci["on"]
     step = next(s for s in ci["jobs"]["changes"]["steps"] if s.get("id") == "changes")
-    assert "--since-days" not in step["run"]  # the nightly run: everything
+    assert "--since-days" not in step["run"]  # dispatches and releases: everything
     job = ci["jobs"]["controller"]
     assert job["if"] == "${{ !cancelled() && needs.changes.outputs.code != 'false' }}"
     matrix = job["strategy"]["matrix"]
