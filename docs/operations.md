@@ -265,7 +265,7 @@ locked server jar once per seed (a throwaway world, `level-seed` set, RCON on 12
 no plugins), asks every claim (`locate structure <id>`, `locate biome <id>`, `execute in <dimension> run ...` for
 the Nether and the End) and writes `watchdog/panel/seeds.json`: the catalogue plus each measured distance, the
 Minecraft version and the server build. ci.yml's `seeds` job re-verifies whenever the catalogue, the checker or
-the server lock change (and nightly) and fails when a claim no longer holds or the committed file differs;
+the server lock change (and on releases and dispatches) and fails when a claim no longer holds or the committed file differs;
 update-lock.yml regenerates the file with every lock bump. To add a seed: an entry in `worlds/seeds.yml` (name,
 quoted seed, one-line description, the `https://` source, claims with `within` blocks), then
 `python scripts/seed_check.py verify --seed <id>` (needs Java and downloads the pinned jar) and commit both;

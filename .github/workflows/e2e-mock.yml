@@ -28,17 +28,13 @@ name: e2e-mock
 #     firewall, 6's dry runs) always; the heavy half (telemetry, branding, migrate container -> container, P16
 #     knobs) when the change touches what those exercise (scripts/ci_changes.py group `e2e_full`). Never the
 #     benches.
-#   - nightly: the whole e2e on main: the heavy half of every change that skipped it, and the outside world's
-#     drift (Debian, Purpur, PyPI) even when nothing was merged.
-#   - monthly (the 1st): the benches, if the last 31 days' commits touched what they measure (group `e2e_full`).
+#   - never on a schedule: an idle repository runs nothing. Before a release, or to catch the outside world's
+#     drift (Debian, Purpur, PyPI), dispatch it.
 #   - workflow_dispatch: scope full (default; update-lock dispatches it on its PR branch) / essential / none,
-#     and the benches with `bench: true`.
+#     and the benches with `bench: true` (the only way they run).
 on:
   pull_request:
     branches: [main]
-  schedule:
-    - cron: "37 22 * * *" # nightly: e2e (full)
-    - cron: "43 23 1 * *" # monthly: benches
   workflow_dispatch:
     inputs:
       scope:
@@ -54,7 +50,7 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels its obsolete run; scheduled and dispatched runs queue instead.
+# A new push to a pull request cancels its obsolete run; dispatched runs queue instead.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -71,21 +67,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # a pull request's merge commit and its base; a scheduled run's window
+          fetch-depth: 0 # a pull request's merge commit and its base
           persist-credentials: false
 
       - name: What changed
         id: changes
         env:
           EVENT: ${{ github.event_name }}
-          DAYS: ${{ github.event.schedule == '43 23 1 * *' && '31' || '1' }}
-        run: python3 scripts/ci_changes.py --event "$EVENT" --since-days "$DAYS"
+        run: python3 scripts/ci_changes.py --event "$EVENT"
 
       - name: Decide
         id: decide
         env:
           EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
           SCOPE: ${{ inputs.scope }}
           IN_BENCH: ${{ inputs.bench }}
           CHG_FULL: ${{ steps.changes.outputs.e2e_full }}
@@ -100,9 +94,6 @@ jobs:
               e2e=true; full=true; bench="$IN_BENCH"
               if [ "$SCOPE" = essential ]; then full=false; fi
               if [ "$SCOPE" = none ]; then e2e=false; fi ;;
-            schedule)
-              if [ "$SCHEDULE" = "43 23 1 * *" ]; then e2e=false; full=false; bench="$CHG_FULL"
-              else e2e=true; full=true; fi ;;
             *) e2e=true; full=true ;;
           esac
           echo "e2e=$e2e full=$full bench=$bench"
@@ -131,7 +122,7 @@ jobs:
     # If `changes` failed its outputs are empty: everything runs (never a silently skipped required check).
     if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
     # Optional self-hosted runner (repository variable E2E_RUNNER, docs/ci.md), only for trusted code: the
-    # schedule, workflow_dispatch and pull requests from this repository. A fork's pull request always gets
+    # workflow_dispatch and pull requests from this repository. A fork's pull request always gets
     # GitHub's runner, so it can never run on the self-hosted machine.
     runs-on: >-
       ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)

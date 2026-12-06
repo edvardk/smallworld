@@ -104,6 +104,16 @@
     mode: "0750"
 
 # --- Units (before the restore: it needs mc-restore-apply.service) ---------------------------------
+# Deploy time: as for the server-side scripts (base role), one round trip for all the units, then a template only
+# for the ones that differ.
+- name: Read the installed backup units (one round trip)
+  ansible.builtin.command:
+    argv: [find, /etc/systemd/system, -maxdepth, "1", -type, f, -name, "mc-*", -printf, "%m %u %g ",
+           -exec, sha256sum, "{}", ";"]
+  register: backups_units_installed
+  changed_when: false
+  check_mode: false
+
 - name: Install backup units
   ansible.builtin.template:
     src: "{{ item }}.j2"
@@ -122,6 +132,9 @@
     - mc-world-apply.service   # v1.2: its folder swap, as minecraft
     - mc-backup-check.service   # the weekly backup test (v1.2; was the config repo's Monday Actions job)
     - mc-backup-check.timer
+  when: >-
+    ('644 root root ' ~ (lookup('ansible.builtin.template', item ~ '.j2') | hash('sha256')) ~ '  /etc/systemd/system/'
+    ~ item) not in backups_units_installed.stdout_lines
   register: backups_units
 
 # Now, not in a handler: restore.py below may start mc-restore-apply.service on a fresh box.

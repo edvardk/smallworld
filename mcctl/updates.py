@@ -44,6 +44,12 @@ LOCK_FILES = (
 )  # v1.1: + the client pack
 WORKFLOW = ".github/workflows/server.yml"
 RELEASE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+AUTO_MERGE_ON = "auto-merge on for #"
+
+
+def merging(log: list[str]) -> bool:
+    """Did this run turn auto-merge on for a pull request it opened? (Its merge then deploys.)"""
+    return any(line.startswith(AUTO_MERGE_ON) for line in log)
 
 
 @dataclass
@@ -123,7 +129,7 @@ class Repo:
             "input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }",
             {"id": pr["node_id"]},
         )
-        self.log.append(f"auto-merge on for #{pr['number']} (merges once `server / gate` passes)")
+        self.log.append(f"{AUTO_MERGE_ON}{pr['number']} (merges once `server / gate` passes)")
 
     def propose(
         self,

@@ -1,0 +1,4 @@
+# Managed by Ansible (hardening role, hardening_sysctls); local changes are overwritten on the next deploy.
+{% for key, value in hardening_sysctls.items() %}
+{{ key }}={{ value }}
+{% endfor %}

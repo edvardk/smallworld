@@ -16,13 +16,11 @@ name: ci
 #     would report under another check name);
 #   - if `changes` itself fails, its outputs are empty and every `!= 'false'` test below runs everything.
 #
-# When: every pull request (plus the controller matrix when code changed); nightly on main (everything: catches
-# two pull requests that only break together); release.yml (everything); workflow_dispatch (everything). Not on
+# When: every pull request (plus the controller matrix when code changed); release.yml (everything);
+# workflow_dispatch (everything). Never on a schedule: an idle repository runs nothing (docs/ci.md). Not on
 # pushes to main: a pull request's run already tested its merge commit.
 on:
   pull_request:
-  schedule:
-    - cron: "7 22 * * *" # nightly: everything
   workflow_call: # release.yml
     inputs:
       full:
@@ -44,8 +42,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Which heavy work this change needs: a pull request's merge commit vs its base; anything else (the nightly run,
-  # release.yml's tag push, workflow_dispatch) runs everything.
+  # Which heavy work this change needs: a pull request's merge commit vs its base; anything else (release.yml's tag push, workflow_dispatch) runs everything.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -484,7 +481,7 @@ jobs:
   # (throwaway world, RCON on 127.0.0.1 with a random password), runs each claim's /locate and fails when a claim
   # no longer holds or the committed watchdog/panel/seeds.json (the panel's "verified on <version>" badge)
   # differs from this run. Runs when the catalogue, the checker or the server lock changed (scripts/ci_changes.py
-  # group `seeds`), and always nightly, on releases and dispatches. update-lock.yml regenerates the file.
+  # group `seeds`), and always on releases and dispatches. update-lock.yml regenerates the file.
   seeds:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.seeds != 'false' }}

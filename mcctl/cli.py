@@ -171,6 +171,9 @@ def cmd_update_prs(args: argparse.Namespace) -> int:
         return 1
     for line in lines:
         print(line)
+    # The deploy job of the same run skips its deploy when a pull request opened here merges by itself: the
+    # merge's push to main deploys (one deploy in the weekly slot instead of two).
+    _append(args.github_output, f"merging={str(updates.merging(lines)).lower()}\n")
     return 0
 
 
@@ -1099,6 +1102,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("update-prs", help="CI (P11 update task): open the lock/product update pull requests")
     with_config(sp)
+    sp.add_argument(
+        "--github-output", type=Path, help="append merging=true|false (a PR opened here auto-merges)"
+    )
     sp.set_defaults(func=cmd_update_prs)
 
     sp = sub.add_parser(

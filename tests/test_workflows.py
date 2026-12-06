@@ -355,7 +355,7 @@ def test_deploys_only_what_changed() -> None:
     deploy and decides (scripts/deploy_record.py); the deploy job records itself after the smoke test."""
     wf = load(REUSABLE)
     validate, deploy = wf["jobs"]["validate"], wf["jobs"]["deploy"]
-    assert deploy["if"].rstrip().endswith("needs.validate.outputs.deploy_needed != 'false'")
+    assert "needs.validate.outputs.deploy_needed != 'false' &&" in deploy["if"]
     assert validate["outputs"]["deploy_needed"] == "${{ steps.last-deploy.outputs.deploy_needed }}"
     steps = validate["steps"]
     names = [s.get("id") or s.get("name") for s in steps]

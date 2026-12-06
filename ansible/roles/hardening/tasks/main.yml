@@ -1,13 +1,29 @@
 # --- Kernel and network sysctls --------------------------------------------------------------------
+# One file and one read of the running values instead of a sysctl task per key (~0.7 s each over the tailnet);
+# the file is loaded when it changed or when any running value differs from it.
 - name: Kernel and network hardening sysctls
-  ansible.posix.sysctl:
-    name: "{{ item.key }}"
-    value: "{{ item.value }}"
-    sysctl_file: /etc/sysctl.d/80-mc-hardening.conf
-    reload: true
-  loop: "{{ hardening_sysctls | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}={{ item.value }}"
+  ansible.builtin.template:
+    src: 80-mc-hardening.conf.j2
+    dest: /etc/sysctl.d/80-mc-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: hardening_sysctl_file
+
+- name: Read the running hardening sysctls (one round trip)
+  ansible.builtin.command:
+    argv: "{{ ['sysctl', '-n'] + (hardening_sysctls | list) }}"
+  register: hardening_sysctl_running
+  changed_when: false
+  check_mode: false
+
+- name: Load the hardening sysctls
+  ansible.builtin.command:
+    argv: [sysctl, -p, /etc/sysctl.d/80-mc-hardening.conf]
+  when: >-
+    hardening_sysctl_file.changed or
+    hardening_sysctl_running.stdout_lines != (hardening_sysctls.values() | map('string') | list)
+  changed_when: true
 
 # --- Journal ----------------------------------------------------------------------------------------
 - name: Create the journald drop-in directory

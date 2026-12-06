@@ -1,7 +1,7 @@
 # CI and its Actions minutes
 
 The product repo is public: GitHub's standard runners cost it no Actions minutes, so its CI is thorough (e2e on
-every pull request and nightly, the controller on Linux, macOS and Windows). A deployment's **config repo** is
+every pull request, the controller on Linux, macOS and Windows). A deployment's **config repo** is
 usually private, and its minutes come out of its owner's included minutes (2000 a month on GitHub Free, 3000 on
 Pro; Linux runners count 1:1, **every job is rounded up to a whole minute**, and a skipped job costs nothing). The
 reusable workflow it runs is built to keep those near zero: see
@@ -13,12 +13,11 @@ reusable workflow it runs is built to keep those near zero: see
 |---|---|---|
 | Pull request, docs only (`docs/**` except the brand previews, root `*.md`, `LICENSE`) | `lint` (ruff, yamllint, the tests that read the docs), `gitleaks`, `publication`, `config-repo / validate` | `e2e` essential half |
 | Pull request, code | `lint` (everything), `gitleaks`, `publication`, `config-repo / validate`, `controller` (3 OS x 3 Pythons); `plugin` / `rust` / `seeds` if their inputs changed, `actionlint` if a workflow changed | `e2e` essential half; the heavy half too if the change touches what those checks exercise |
-| Nightly, 22:07 / 22:37 UTC on `main` | everything | the whole `e2e` |
-| Monthly, the 1st, 23:43 UTC | | the four benches, if the month's commits touched what they measure |
 | Pull request, a version bump alone (v1.5: version lines of `pyproject.toml` / `mcctl/__init__.py`, plus docs) | `lint` (ruff, yamllint, the docs tests, `release.py check`), `gitleaks`, `publication`, `config-repo / validate` | `e2e` skipped (reports success) |
 | `release.yml` (called by `autotag.yml` after a merged version bump, or a tag push) | everything, including `controller` (`full`); from `autotag.yml`, nothing when the merged pull request already passed a full run ([Releases](#releases-no-repeat-ci-run)) | |
 | `workflow_dispatch` | everything, including `controller` | `scope`: `full` (default) / `essential` / `none`; `bench: true` adds the benches |
-| Push to `main` | nothing (the pull request already tested the merge commit; the nightly run catches two PRs that break only together); `autotag.yml` tags and releases a merged version bump | nothing |
+| Schedule | nothing: no workflow runs on a timer, so an idle repository costs nothing. Dispatch `ci` and `e2e-mock` (`scope: full`) before a release or to catch outside drift (Debian, Purpur, PyPI); Dependabot opens one grouped PR per ecosystem a quarter | |
+| Push to `main` | nothing (the pull request already tested the merge commit); `autotag.yml` tags and releases a merged version bump | nothing |
 
 The path groups live in one place, `scripts/ci_changes.py` (`code`, `workflows`, `plugin`, `rust`, `seeds`, `e2e`, `e2e_full`),
 tested by `tests/test_ci_changes.py`. When the change set can't be known (a dispatch, a tag, a git error) the
@@ -30,7 +29,7 @@ answer is "everything changed".
 - **The heavy half:** experience telemetry (plugin, agent, real Worker code), branding, migrate container ->
   container, the P16 knobs. It runs on a pull request that touches `plugin/`, `watchdog/`, `server-config/`,
   `tests/e2e/`, the lock files, `ansible/site.yml`, the `base`/`java`/`minecraft`/`plugins`/`backups` roles, or
-  the migrate/restore/telemetry code, and in the nightly run.
+  the migrate/restore/telemetry code, and on a `full` dispatch.
 - **Shards:** the checks run in parallel, each shard on its own runner with its own freshly deployed box (they
   can't share one: host-network ports, restarts, restores, world switches, paused timers). Job `e2e-shard`
   (static matrix, `fail-fast: false`):
@@ -114,7 +113,7 @@ required check would wait forever. Neither workflow therefore has a path filter:
 ## The controller on every OS
 
 `controller` (ci.yml) runs on `ubuntu-24.04`, `macos-15` and `windows-2025` x Python 3.12 (`MIN_PYTHON`), 3.13 and
-3.14, on pull requests that touch code and nightly. Linux runs the whole suite. macOS and Windows run
+3.14, on pull requests that touch code and on dispatches. Linux runs the whole suite. macOS and Windows run
 `pytest -m "controller and not posix_only"`:
 
 - `controller` is set by `tests/conftest.py` on the files in `CONTROLLER_TESTS`: the controller's pure logic
@@ -224,7 +223,7 @@ slowest wait for a 30 s segment flush).
 
 No minutes are billed (public repo). For wall-clock planning: a docs-only PR ~11 minutes (the essential e2e:
 its slowest shard), a code PR ~11-15 (e2e's shards and the controller matrix run in parallel, ~5-10 per cell),
-the nightly run well under its former ~70 (e2e's heavy half now runs beside the rest), the benches ~110.
+a full dispatch well under its former ~70 (e2e's heavy half now runs beside the rest), the benches ~110.
 The e2e shards together use about as much runner time as the one job did, plus a boot and deploy (~3.5 min) per
 extra shard; e2e's wall time is its slowest shard (~11 min; 16 with one `agent` shard in v1.2.2, ~23 essential /
 ~42 full as one job).
@@ -233,7 +232,7 @@ extra shard; e2e's wall time is its slowest shard (~11 min; 16 with one `agent` 
 
 The e2e shards (job `e2e-shard`) can move to your own machine (faster, or for a private fork that pays for minutes): set a repository variable `E2E_RUNNER`
 (Settings > Secrets and variables > Actions > Variables, e.g. `self-hosted`). The workflow uses it only for
-trusted code: the schedule, `workflow_dispatch` and pull requests whose head branch is in the product repo
+trusted code: `workflow_dispatch` and pull requests whose head branch is in the product repo
 itself (`github.event.pull_request.head.repo.full_name == github.repository`). A pull request from a fork always
 runs on `ubuntu-24.04`. A self-hosted runner executes the branch's code with `--privileged` Docker and `sudo` on
 that machine, so on a public repo also turn on Settings > Actions > General > "Require approval for all external
@@ -251,6 +250,12 @@ Wall time there is the shards' sum.
 
 A config repo runs only the reusable `server.yml`. What it does to keep minutes down (v1.2):
 
+- **One deploy in the weekly slot.** The slot's deploy waits for the `update` job; when a pull request opened
+  there merges by itself (`automation.auto_merge`), the merge's push to main deploys, so the slot skips its own
+  deploy (`mcctl update-prs` reports `merging`). If `update` failed or nothing auto-merges, it deploys as before.
+- **Fewer round trips per deploy.** Most of a deploy is `site.yml` over the tailnet, ~1 s per task. The
+  server-side scripts and backup units are compared in one remote call each and copied only when they differ,
+  and the hardening sysctls are one file plus one read of the running values (~1 min less per deploy).
 - **No deploy when nothing deploy-relevant changed.** After a successful deploy the deploy job saves a small
   record to the Actions cache (`scripts/deploy_record.py`: the product sha + a fingerprint of the config files a
   deploy applies). On a push to main or the weekly slot, validate restores the newest record and skips the deploy
