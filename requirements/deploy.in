@@ -2,6 +2,6 @@
 PyYAML==6.0.3
 textual==8.2.8  # mcctl's dashboard (mcctl/dashboard.py): the full-screen terminal UI
 ansible-core==2.21.6
-mcstatus==14.2.0
+mcstatus==15.0.1
 rich==15.0.0
 tzdata==2026.6  # zoneinfo's database where the OS has none (Windows): host.timezone validation
