@@ -6,6 +6,8 @@ release by its commit SHA. A breaking `server.yml` schema change needs a major v
 
 ## [Unreleased]
 
+## [1.5.5] - 2026-12-06
+
 ### Changed
 
 - **The product repo's CI no longer runs on a timer.** `ci.yml` and `e2e-mock.yml` dropped their nightly runs and
