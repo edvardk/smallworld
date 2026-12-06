@@ -722,7 +722,7 @@ jobs:
 
       - name: Java for the boot test
         if: steps.locks.outputs.server_changed == 'true'
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: ${{ steps.locks.outputs.java_major }}
@@ -775,7 +775,7 @@ jobs:
           java=$(python -c 'import sys, yaml; print(int(yaml.safe_load(open(sys.argv[1]))["java_major"]))' config/server.lock.yml)
           echo "major=$java" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: ${{ steps.java.outputs.major }}
