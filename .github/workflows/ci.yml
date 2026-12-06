@@ -87,7 +87,7 @@ jobs:
 
       # Node for the Worker tests (node:sqlite gives the panel tests real SQL: Node >= 22.13; no npm packages).
       - if: env.CODE == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.22.0"
 
@@ -215,7 +215,7 @@ jobs:
           cache-dependency-path: requirements/dev.txt
 
       - if: runner.os == 'Linux'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.22.0"
 
