@@ -410,11 +410,16 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: gh pr merge "$PR" --repo "$REPO" --squash --delete-branch --match-head-commit "$HEAD_SHA"
 
+  # In the weekly slot (tasks update + deploy) it waits for the update PRs: when one of them merges by itself, its
+  # merge pushes to main and that push deploys everything, so this run skips its own deploy (it used to deploy
+  # twice in a row, ~6 min each). If update failed or nothing auto-merges, it deploys as before.
   deploy:
-    needs: validate
+    needs: [validate, update-test, update]
     if: >-
+      !cancelled() && needs.validate.result == 'success' &&
       github.ref == 'refs/heads/main' && contains(fromJSON(needs.validate.outputs.tasks), 'deploy') &&
-      needs.validate.outputs.deploy_enabled == 'true' && needs.validate.outputs.deploy_needed != 'false'
+      needs.validate.outputs.deploy_enabled == 'true' && needs.validate.outputs.deploy_needed != 'false' &&
+      needs.update.outputs.merging != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Security review M2: the deploy secrets are secrets of the config repo's environment `deploy`, which admits
@@ -787,6 +792,9 @@ jobs:
     environment: ${{ needs.validate.outputs.update_environment }} # the updater App's key, main only (M2)
     permissions:
       contents: read
+    outputs:
+      # "true" when a pull request opened here merges by itself (its push deploys: the deploy job skips its own)
+      merging: ${{ steps.prs.outputs.merging }}
     steps:
       - name: Check out the config repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -830,13 +838,14 @@ jobs:
           python product/scripts/verify_lock_update.py "$base" config
 
       - name: Open the update pull requests (updater GitHub App)
+        id: prs
         working-directory: product
         env:
           CONFIG_DIR: ${{ github.workspace }}/config
           UPDATER_APP_ID: ${{ secrets.UPDATER_APP_ID }}
           UPDATER_APP_KEY: ${{ secrets.UPDATER_APP_KEY }}
           PRODUCT_TOKEN: ${{ secrets.PRODUCT_READ_TOKEN || github.token }}
-        run: python -m mcctl update-prs -C "$CONFIG_DIR"
+        run: python -m mcctl update-prs -C "$CONFIG_DIR" --github-output "$GITHUB_OUTPUT"
 
   # v1.5: the config repo's manual product update (Run workflow > task product-update, input product_version
   # `latest` or vX.Y.Z), in two jobs like update-test/update. No Terraform, no Cloudflare credential: the Worker

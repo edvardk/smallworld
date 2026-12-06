@@ -286,6 +286,18 @@
     msg: "performance.noatime: {{ base_noatime.msg }}"
   when: mc_noatime | bool and not base_noatime.found
 
+# Deploy time: one round trip reads mode, owner, group and sha256 of every installed script, and the copy below
+# runs only for the scripts that differ (a copy per script cost ~2 s each over the tailnet, even when nothing
+# changed). The copy still compares for itself: a false "differs" costs time, never correctness.
+- name: Read the installed server-side scripts (one round trip)
+  ansible.builtin.command:
+    argv: [find, "{{ mc_bin_dir }}", -maxdepth, "1", -type, f, -name, "*.py", -printf, "%m %u %g ",
+           -exec, sha256sum, "{}", ";"]
+  register: base_scripts_installed
+  changed_when: false
+  failed_when: false   # a fresh box has no mc_bin_dir yet: everything is copied
+  check_mode: false
+
 - name: Install server-side scripts
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../scripts/{{ item }}"
@@ -296,6 +308,9 @@
   loop: [mc_rcon.py, notify.py, alerts.py, backup.py, restore.py, health.py, admin.py, mc_agent.py, mc_panel.py,
          reboot_gate.py, restic_rekey.py, telemetry.py, worlds.py, world_info.py, backup_check.py,
          restart_window.py]
+  when: >-
+    ('750 root minecraft ' ~ (lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/' ~ item, rstrip=false)
+    | hash('sha256')) ~ '  ' ~ mc_bin_dir ~ '/' ~ item) not in base_scripts_installed.stdout_lines
   # v1.2.3: mc-agent is the one long-running process that imports these: without a restart it keeps running the
   # old code (v1.2.2's token fix was installed but inactive until the agent restarted). The handler lives in the
   # agent role (handlers are play-wide) and restarts it only where it's installed.

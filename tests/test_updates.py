@@ -128,6 +128,7 @@ def test_a_lock_update_and_a_patch_release_become_auto_merged_prs(cfg) -> None:
     wf = gh.branches["update/product-v0.0.1"][".github/workflows/server.yml"]
     assert f"server.yml@{NEW_SHA} # v0.0.1" in wf and TEST_SHA not in wf
     assert gh.auto_merge == ["PR_1", "PR_2"]  # builds+patch: both
+    assert updates.merging(log)  # the deploy job of the same run skips its deploy (the merge's push deploys)
     assert "Bearer installation-token" in gh.auth and any("opened #2" in line for line in log)
     # a second run with the same builds and release: nothing new
     again = updates.run(
@@ -190,8 +191,9 @@ def test_auto_merge_levels_and_minor_releases(cfg) -> None:
     assert [p["head"]["ref"] for p in gh.pulls] == ["update/lock-20261103", "update/product-v0.1.0"]
     assert gh.auto_merge == ["PR_1"]  # a minor release waits for the admin
     assert "minor/major" in gh.pulls[1]["body"]
-    updates.run(cfg, updates.Repo(gh2.repo, "t", gh2), auto_merge="none", product_token="", today=TODAY)
+    log = updates.run(cfg, updates.Repo(gh2.repo, "t", gh2), auto_merge="none", product_token="", today=TODAY)
     assert len(gh2.pulls) == 1 and gh2.auto_merge == []
+    assert not updates.merging(log)  # nothing merges by itself: the weekly slot deploys as before
 
 
 def test_no_auto_merge_without_protect_main(cfg) -> None:
@@ -369,7 +371,15 @@ def test_update_and_expiry_jobs_hold_their_secrets_tightly() -> None:
     assert set(test["outputs"]) == {"changed", "server_lock", "plugins_lock", "client_lock"}  # v1.1: + client
     steps = {s.get("name", s.get("uses", "")): s for s in test["steps"]}
     app_steps = [s for s in upd["steps"] if "UPDATER_APP_KEY" in json.dumps(s)]
-    assert len(app_steps) == 1 and app_steps[0]["run"] == 'python -m mcctl update-prs -C "$CONFIG_DIR"'
+    assert len(app_steps) == 1 and app_steps[0]["run"] == (
+        'python -m mcctl update-prs -C "$CONFIG_DIR" --github-output "$GITHUB_OUTPUT"'
+    )
+    # One deploy in the weekly slot: deploy waits for update and skips when a PR opened there auto-merges.
+    assert upd["outputs"] == {"merging": "${{ steps.prs.outputs.merging }}"} and app_steps[0]["id"] == "prs"
+    deploy = wf["jobs"]["deploy"]
+    assert deploy["needs"] == ["validate", "update-test", "update"]
+    assert deploy["if"].startswith("!cancelled() && needs.validate.result == 'success' &&")
+    assert deploy["if"].rstrip().endswith("needs.update.outputs.merging != 'true'")
     assert upd["steps"][-1] is app_steps[0] and "boot_test" not in json.dumps(upd)
     reverify = next(s for s in upd["steps"] if "verify_lock_update.py" in s.get("run", ""))
     assert upd["steps"].index(reverify) < upd["steps"].index(app_steps[0])

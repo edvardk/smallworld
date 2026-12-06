@@ -250,6 +250,12 @@ Wall time there is the shards' sum.
 
 A config repo runs only the reusable `server.yml`. What it does to keep minutes down (v1.2):
 
+- **One deploy in the weekly slot.** The slot's deploy waits for the `update` job; when a pull request opened
+  there merges by itself (`automation.auto_merge`), the merge's push to main deploys, so the slot skips its own
+  deploy (`mcctl update-prs` reports `merging`). If `update` failed or nothing auto-merges, it deploys as before.
+- **Fewer round trips per deploy.** Most of a deploy is `site.yml` over the tailnet, ~1 s per task. The
+  server-side scripts and backup units are compared in one remote call each and copied only when they differ,
+  and the hardening sysctls are one file plus one read of the running values (~1 min less per deploy).
 - **No deploy when nothing deploy-relevant changed.** After a successful deploy the deploy job saves a small
   record to the Actions cache (`scripts/deploy_record.py`: the product sha + a fingerprint of the config files a
   deploy applies). On a push to main or the weekly slot, validate restores the newest record and skips the deploy

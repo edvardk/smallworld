@@ -12,6 +12,10 @@ release by its commit SHA. A breaking `server.yml` schema change needs a major v
   the monthly benches: an idle repository runs nothing. Pull requests, releases and `workflow_dispatch` are
   unchanged (dispatch `e2e-mock` with `bench: true` for the benches). Dependabot's grouped updates come quarterly
   instead of monthly. [docs/ci.md](docs/ci.md).
+- **Fewer Actions minutes for config repos.** The weekly slot no longer deploys twice when its lock or product
+  update merges by itself (the merge's push deploys; the slot skips its own). Deploys are about a minute shorter:
+  the server-side scripts and backup units are compared in one remote call each, and the hardening sysctls are
+  written as one file (`/etc/sysctl.d/80-mc-hardening.conf`, as before) and loaded only when something differs.
 
 ## [1.5.4] - 2026-11-24
 
